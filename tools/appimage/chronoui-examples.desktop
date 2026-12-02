@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=ChronoUI Examples
+Comment=The fourteen ChronoUI examples: a C++ UI framework made for language models to drive
+Exec=VirtualShowcase
+Icon=chronoui
+Categories=Development;
+Terminal=false

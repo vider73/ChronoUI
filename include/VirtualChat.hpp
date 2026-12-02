@@ -1938,6 +1938,7 @@ namespace ChronoUI {
 		//     con el contenido hasta MaxLines; pasados los MaxLines mantiene
 		//     altura fija y aparece scroll vertical interno.
 		bool  m_singleLine = false;
+		bool  m_keepOnSubmit = false;
 		int   m_maxLines   = 0;     // 0 = ilimitado
 		bool  m_password   = false; // render bullets instead of the real text
 
@@ -2012,6 +2013,11 @@ namespace ChronoUI {
 
 		// Called when the user presses Enter (the input also auto-clears).
 		void OnSubmit(std::function<void(const std::wstring&)> cb) { m_onSubmit = std::move(cb); }
+		// A form's field, not a chat box: Enter keeps the text (GetText still has it inside OnSubmit), and without an
+		// OnSubmit the key is left to the window (a dialog's default button).
+		VChatInput& SetKeepOnSubmit(bool v) { m_keepOnSubmit = v; return *this; }
+		// Selects the whole text: typing replaces it (a field reached with the keyboard).
+		void SelectAll() { m_anchor = 0; m_caret = m_text.size(); }
 
 		// Fired after every text mutation (typing, paste, backspace, etc.).
 		// Demos hook this to re-run their layout pass so the input can grow
@@ -2522,6 +2528,12 @@ namespace ChronoUI {
 					m_text.insert(m_caret, 1, L'\n');
 					m_caret++; m_anchor = m_caret;
 					NotifyTextChanged();
+					return VInputResult::Handled;
+				}
+				if (m_keepOnSubmit) {
+					if (!m_onSubmit) return VInputResult::NotHandled;
+					std::wstring kept = m_text;
+					m_onSubmit(kept);
 					return VInputResult::Handled;
 				}
 				std::wstring submitted = m_text;

@@ -836,6 +836,9 @@ struct ID2D1RenderTarget : ID2D1Resource {
 	                D2D1_BITMAP_INTERPOLATION_MODE mode = D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, const D2D1_RECT_F* src = nullptr) {
 		DrawBitmap(b, &dest, opacity, mode, src);
 	}
+	void DrawBitmap(ID2D1Bitmap* b, const D2D1_RECT_F& dest, FLOAT opacity, D2D1_BITMAP_INTERPOLATION_MODE mode, const D2D1_RECT_F& src) {
+		DrawBitmap(b, &dest, opacity, mode, &src);
+	}
 
 	// --- resource creation ---
 	HRESULT CreateSolidColorBrush(const D2D1_COLOR_F& c, const D2D1_BRUSH_PROPERTIES* props, ID2D1SolidColorBrush** out) {

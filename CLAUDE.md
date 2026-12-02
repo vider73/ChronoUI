@@ -25,6 +25,11 @@ headers by `tools/api_md.py`, with the app skeleton, the widget contract and
 every class's public methods. After touching a header, run
 `python tools/api_md.py` so it stays true; the CI checks it.
 
+Releases are tags: an annotated tag `vX.Y` matching `project(... VERSION)` in
+`CMakeLists.txt` makes the CI publish the downloads `tools/package.py` builds
+(the examples as a Windows zip and a Linux AppImage / tar.gz, and the SDK for
+each system); the tag message is the release notes.
+
 Human-facing docs: `README.md` (front page), `docs/EXAMPLES.md` (every example
 and how it works), `docs/WIDGETS.md` (every widget), `CONTRIBUTING.md`,
 `llms.txt` (the map). Keep them in sync when you add a widget or an example.

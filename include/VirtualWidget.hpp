@@ -178,6 +178,10 @@ namespace ChronoUI {
 	// ========================================================================
 	// VirtualWidgetImpl — common implementation. Most widgets derive from this.
 	// ========================================================================
+	// Whether the focus got where it is by the keyboard (Tab), not by a click: only then a button shows it and takes
+	// Enter / Space, so a clicked button does not run again with the next Enter.
+	inline bool& VKeyboardFocus() { static bool byKey = false; return byKey; }
+
 	class VirtualWidgetImpl : public IVirtualWidget {
 	protected:
 		D2D1_RECT_F m_bounds  = D2D1::RectF(0, 0, 0, 0);
@@ -339,6 +343,7 @@ namespace ChronoUI {
 		// on the new one. Passing nullptr just clears focus. The
 		// invalidate is so any focus-style affordance (caret blink,
 		// border colour) repaints immediately.
+		IVirtualWidget* FocusedWidget() const { return m_focused; }
 		void SetFocusWidget(IVirtualWidget* w) {
 			if (m_focused == w) return;
 			if (w && !w->CanFocus()) return;
@@ -359,6 +364,7 @@ namespace ChronoUI {
 			int n = (int)order.size(), at = -1;
 			for (int i = 0; i < n; ++i) if (order[(size_t)i] == m_focused) { at = i; break; }
 			int next = (at < 0) ? (dir > 0 ? 0 : n - 1) : ((at + dir) % n + n) % n;
+			VKeyboardFocus() = true;
 			SetFocusWidget(order[(size_t)next]);
 		}
 
@@ -911,6 +917,7 @@ namespace ChronoUI {
 			// away until the mouse moves to another widget (the dwell is pushed far below the threshold)
 			if (m_tooltipVisible) { m_tooltipVisible = false; m_tooltipText.clear(); InvalidateRect(m_hwnd, NULL, FALSE); }
 			m_hoverDwellS = -1.0e6f;
+			VKeyboardFocus() = false;
 			HitResult hr = HitTopmostBothLayers(cx, cy);
 			if (!hr.w) return;
 			float lx = cx, ly = hr.isChrome ? cy : (cy + m_scrollY);
@@ -1291,8 +1298,18 @@ namespace ChronoUI {
 					}
 				}
 			}
+			if (m_focused && VKeyboardFocus()) {	// the focus ring, as a focused input's border
+				ComPtr<ID2D1SolidColorBrush> pRing;
+				pRT->CreateSolidColorBrush(D2D1::ColorF(0x2563EB), &pRing);
+				if (pRing) pRT->DrawRoundedRectangle(rr, pRing.Get(), 2.0f);
+			}
 		}
 
+		void OnFocus(bool gained) override { m_focused = gained; }
+		VInputResult OnKeyDown(UINT vk) override {
+			if ((vk == VK_RETURN || vk == VK_SPACE) && m_enabled && m_focused && VKeyboardFocus()) { if (m_onClick) m_onClick(); return VInputResult::Handled; }
+			return VInputResult::NotHandled;
+		}
 		VInputResult OnMouseEnter() override {
 			if (!m_enabled) return VInputResult::NotHandled;
 			m_hovered = true;

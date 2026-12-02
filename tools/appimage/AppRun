@@ -1,0 +1,27 @@
+#!/bin/sh
+# One AppImage, the fourteen examples. The first argument names the example
+# (the rest go to it), or a symlink to the AppImage named after one starts it;
+# with neither it is the guided tour, VirtualShowcase.
+#
+#   ./ChronoUI-Examples-x86_64.AppImage                 the tour
+#   ./ChronoUI-Examples-x86_64.AppImage Catalog 5 dark  the Catalog, page 5, dark
+#   ./ChronoUI-Examples-x86_64.AppImage --list          the names
+HERE=$(dirname "$(readlink -f "$0")")
+BIN="$HERE/usr/bin"
+
+is_example() { [ -n "$1" ] && [ "$1" != assets ] && [ -f "$BIN/$1" ] && [ -x "$BIN/$1" ]; }
+
+self=$(basename "${ARGV0:-$0}")
+if is_example "$self"; then exec "$BIN/$self" "$@"; fi
+
+case "${1:-}" in
+    --list|--help|-h)
+        echo "ChronoUI examples. Run one with: $self <name> [its arguments]"
+        for f in "$BIN"/*; do n=$(basename "$f"); is_example "$n" && echo "  $n"; done
+        exit 0 ;;
+esac
+if is_example "${1:-}"; then
+    name=$1; shift
+    exec "$BIN/$name" "$@"
+fi
+exec "$BIN/VirtualShowcase" "$@"

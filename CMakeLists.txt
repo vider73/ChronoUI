@@ -14,7 +14,9 @@ if(NOT CMAKE_TOOLCHAIN_FILE)
     endforeach()
 endif()
 
-project(ChronoUIProject LANGUAGES CXX)
+# The version of a release: tools/package.py names the downloads after it, the
+# CI checks it against the tag, and find_package(ChronoUI 2.1) compares it.
+project(ChronoUIProject VERSION 2.1 LANGUAGES CXX)
 
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 set(CMAKE_CXX_STANDARD 17)
@@ -46,8 +48,10 @@ endif()
 # ---------------------------------------------------------
 add_library(chronoui_virtual INTERFACE)
 add_library(ChronoUI::Virtual ALIAS chronoui_virtual)
-target_include_directories(chronoui_virtual INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_include_directories(chronoui_virtual INTERFACE
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:include>)
 target_compile_features(chronoui_virtual INTERFACE cxx_std_17)
+set_target_properties(chronoui_virtual PROPERTIES EXPORT_NAME Virtual)   # ChronoUI::Virtual when installed too
 
 # --- Linux -------------------------------------------------------------------
 # The headers stay the same: include/platform/linux answers <windows.h>,
@@ -58,7 +62,8 @@ target_compile_features(chronoui_virtual INTERFACE cxx_std_17)
 if(NOT WIN32)
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(CHRONOUI_LINUX REQUIRED IMPORTED_TARGET sdl2 cairo pangocairo pangoft2 fontconfig)
-    target_include_directories(chronoui_virtual BEFORE INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include/platform/linux)
+    target_include_directories(chronoui_virtual BEFORE INTERFACE
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include/platform/linux> $<INSTALL_INTERFACE:include/platform/linux>)
     target_link_libraries(chronoui_virtual INTERFACE PkgConfig::CHRONOUI_LINUX)
     # The headers' `#pragma comment(lib)` is MSVC's linker hint (pkg-config does
     # that job here), and one-line `if (x) a; b;` is the house style.
@@ -100,6 +105,36 @@ add_custom_target(chronoui_assets
 )
 set_target_properties(chronoui_assets PROPERTIES FOLDER "Examples")
 
+# --- Installed package --------------------------------------------------------
+# `cmake --install <build> --prefix <dir>` puts the headers, the Linux entry
+# point and icon fonts, and a CMake package there, so another project can do
+#
+#     find_package(ChronoUI CONFIG REQUIRED)        # CMAKE_PREFIX_PATH=<dir>
+#     chronoui_add_app(MyApp main.cpp)              # or link ChronoUI::Virtual
+#
+# Only when ChronoUI is the top-level project: a consumer that pulls it in with
+# add_subdirectory installs nothing of ours.
+option(CHRONOUI_INSTALL "Generate the install rules (headers + CMake package)" ${PROJECT_IS_TOP_LEVEL})
+if(CHRONOUI_INSTALL)
+    include(GNUInstallDirs)
+    include(CMakePackageConfigHelpers)
+    set(CHRONOUI_INSTALL_CMAKEDIR ${CMAKE_INSTALL_LIBDIR}/cmake/ChronoUI)
+    set(CHRONOUI_INSTALL_SHAREDIR ${CMAKE_INSTALL_DATADIR}/ChronoUI)
+    install(TARGETS chronoui_virtual EXPORT ChronoUITargets)
+    install(EXPORT ChronoUITargets NAMESPACE ChronoUI:: DESTINATION ${CHRONOUI_INSTALL_CMAKEDIR})
+    install(DIRECTORY include/ DESTINATION include)                  # V*.hpp + platform/linux
+    install(FILES src/platform/linux_main.cpp DESTINATION ${CHRONOUI_INSTALL_SHAREDIR})
+    install(DIRECTORY assets/fonts DESTINATION ${CHRONOUI_INSTALL_SHAREDIR}/assets)
+    configure_package_config_file(cmake/ChronoUIConfig.cmake.in
+        ${CMAKE_CURRENT_BINARY_DIR}/ChronoUIConfig.cmake
+        INSTALL_DESTINATION ${CHRONOUI_INSTALL_CMAKEDIR}
+        PATH_VARS CHRONOUI_INSTALL_SHAREDIR)
+    write_basic_package_version_file(${CMAKE_CURRENT_BINARY_DIR}/ChronoUIConfigVersion.cmake
+        COMPATIBILITY SameMajorVersion ARCH_INDEPENDENT)     # headers: any architecture
+    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/ChronoUIConfig.cmake ${CMAKE_CURRENT_BINARY_DIR}/ChronoUIConfigVersion.cmake
+        DESTINATION ${CHRONOUI_INSTALL_CMAKEDIR})
+endif()
+
 # The DLL model lives in legacy/ and only in this checkout (see legacy/README.md).
 if(WIN32 AND CHRONOUI_LEGACY AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/legacy/CMakeLists.txt")
     add_subdirectory(legacy)
@@ -127,6 +162,9 @@ foreach(_ex ${CHRONOUI_VIRTUAL_EXAMPLES})
     if(MSVC)
         set_property(TARGET ${_ex} PROPERTY WIN32_EXECUTABLE TRUE)
         set_property(TARGET ${_ex} APPEND_STRING PROPERTY LINK_FLAGS "${CHRONOUI_MANIFEST}")
+        # Static CRT: the exe runs on a machine without the Visual C++ redistributable
+        # (the release zip is the exes and nothing else).
+        set_property(TARGET ${_ex} PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
     endif()
 endforeach()
 foreach(_ex VirtualHello Catalog Booking)     # the ones that load a file from assets/

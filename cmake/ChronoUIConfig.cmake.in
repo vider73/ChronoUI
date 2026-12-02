@@ -1,0 +1,45 @@
+# ChronoUIConfig.cmake - the installed ChronoUI package (generated from
+# cmake/ChronoUIConfig.cmake.in by `cmake --install`).
+#
+#   find_package(ChronoUI CONFIG REQUIRED)
+#   chronoui_add_app(MyApp main.cpp)       # a window app, wWinMain on both systems
+#   target_link_libraries(x PRIVATE ChronoUI::Virtual)   # just the headers
+#
+# Windows needs nothing beyond the SDK. Linux: SDL2, Cairo, Pango, fontconfig
+# (pkg-config) and stb (libstb-dev).
+
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+if(NOT WIN32)
+    find_dependency(PkgConfig)
+    pkg_check_modules(CHRONOUI_LINUX REQUIRED IMPORTED_TARGET sdl2 cairo pangocairo pangoft2 fontconfig)
+endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/ChronoUITargets.cmake")
+set_and_check(CHRONOUI_SHARE_DIR "@PACKAGE_CHRONOUI_INSTALL_SHAREDIR@")
+
+# chronoui_add_app(<target> <sources>...)
+#   The executable gets ChronoUI::Virtual, UNICODE, and per system:
+#   Windows: a GUI subsystem exe with the Common-Controls v6 manifest, /utf-8.
+#   Linux:   linux_main.cpp (main() -> wWinMain()) and assets/fonts next to the exe.
+function(chronoui_add_app target)
+    add_executable(${target} WIN32 ${ARGN})
+    target_link_libraries(${target} PRIVATE ChronoUI::Virtual)
+    if(WIN32)
+        target_compile_definitions(${target} PRIVATE UNICODE _UNICODE)
+        if(MSVC)
+            target_compile_options(${target} PRIVATE /utf-8 /bigobj)
+            set_property(TARGET ${target} APPEND_STRING PROPERTY LINK_FLAGS
+                " /MANIFESTDEPENDENCY:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
+        endif()
+    else()
+        target_sources(${target} PRIVATE "${CHRONOUI_SHARE_DIR}/linux_main.cpp")
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_directory "${CHRONOUI_SHARE_DIR}/assets/fonts"
+                    "$<TARGET_FILE_DIR:${target}>/assets/fonts"
+            VERBATIM)
+    endif()
+endfunction()
+
+check_required_components(ChronoUI)

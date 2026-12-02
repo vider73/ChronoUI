@@ -155,6 +155,12 @@ void Shutdown()
 
 ## `VirtualWidget.hpp`
 
+### namespace `ChronoUI::`
+
+```cpp
+bool& VKeyboardFocus()
+```
+
 ### namespace `vtheme::`
 
 ```cpp
@@ -178,6 +184,7 @@ bool TooltipSuppressed() const
 ```cpp
 T* Add(Args&&... args)
 T* AddChrome(Args&&... args)
+IVirtualWidget* FocusedWidget() const
 void SetFocusWidget(IVirtualWidget* w)
 void CycleFocus(int dir)
 bool RemoveWidget(IVirtualWidget* w)
@@ -1269,6 +1276,8 @@ VChatInput& SetPassword(bool v)
 bool IsPassword() const
 VChatInput& SetMaxLines(int n)
 void OnSubmit(std::function<void(const std::wstring&)> cb)
+VChatInput& SetKeepOnSubmit(bool v)
+void SelectAll()
 void OnTextChanged(std::function<void()> cb)
 float MeasureHeight(float externalWidth) const
 float OneLineHeight() const

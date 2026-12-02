@@ -1,6 +1,13 @@
-# The clean-machine test, on every push: a fresh Windows runner, Visual Studio
-# and the Windows SDK, nothing installed first. Warnings fail the build so the
-# tree stays warning-free.
+# The clean-machine test, on every push: a fresh Windows runner (Visual Studio
+# and the Windows SDK, nothing installed first) and a fresh Ubuntu one. Warnings
+# fail the build so the tree stays warning-free.
+#
+# Releases: push an annotated tag vX.Y whose version matches project(VERSION)
+# in CMakeLists.txt; the tag's message becomes the release notes. The release
+# job publishes what tools/package.py makes on both systems: the examples for
+# Windows (zip) and Linux (AppImage, tar.gz) and the SDK for each. Run the
+# workflow by hand (Actions > build > Run workflow) for a dry run: the same
+# files as artifacts, no release.
 name: build
 
 on:
@@ -8,6 +15,7 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
+  workflow_dispatch:
 
 jobs:
   windows:
@@ -32,14 +40,17 @@ jobs:
           "$($exes.Count) executables, $($dlls.Count) DLLs"
           $exes.Name
 
-      - name: Upload the executables
+      - name: Package (the examples zip and the SDK)
+        shell: bash
+        run: |
+          expect=; [[ "$GITHUB_REF" == refs/tags/v* ]] && expect="--expect-version ${GITHUB_REF_NAME#v}"
+          python tools/package.py build --out dist $expect
+
+      - name: Upload the packages
         uses: actions/upload-artifact@v7
         with:
-          name: ChronoUI-examples-${{ github.sha }}
-          path: |
-            build/Release/*.exe
-            build/Release/*.dll
-            build/Release/assets/**
+          name: packages-windows
+          path: dist/
           retention-days: 14
 
   linux:
@@ -81,3 +92,95 @@ jobs:
             build-linux/Release/
             shots/
           retention-days: 14
+
+  # The Linux downloads, built on the oldest Ubuntu runner so the glibc they ask
+  # for is old enough for most desktops (22.04 and later, Debian 12, Fedora...).
+  linux-package:
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Dependencies
+        run: sudo apt-get update && sudo apt-get install -y ninja-build libsdl2-dev libcairo2-dev libpango1.0-dev libstb-dev
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build (Release)
+        run: cmake --build build
+
+      - name: linuxdeploy (bundles the libraries into the AppImage)
+        run: |
+          curl -fsSL -o linuxdeploy-x86_64.AppImage \
+            https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-x86_64.AppImage
+          chmod +x linuxdeploy-x86_64.AppImage
+
+      - name: Package (AppImage, tar.gz and the SDK)
+        env:
+          LINUXDEPLOY: ${{ github.workspace }}/linuxdeploy-x86_64.AppImage
+        run: |
+          expect=; [[ "$GITHUB_REF" == refs/tags/v* ]] && expect="--expect-version ${GITHUB_REF_NAME#v}"
+          python3 tools/package.py build --out dist --appimage $expect
+
+      # The AppImage on a machine without the libraries it carries: a bare Ubuntu
+      # 24.04 container with an X server, a font and what every desktop has and an
+      # AppImage leaves to the system (linuxdeploy's excludelist: fontconfig,
+      # freetype, HarfBuzz, FriBiDi, ALSA, Wayland, GBM), but no SDL2, no Cairo,
+      # no Pango. It must open the Catalog and paint it.
+      - name: The AppImage runs on its own
+        run: |
+          mkdir -p shots
+          docker run --rm -v "$PWD:/w" -w /w ubuntu:24.04 bash -c '
+            apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq xvfb xauth fonts-noto-core \
+              libfontconfig1 libfreetype6 libharfbuzz0b libfribidi0 libasound2t64 libwayland-client0 libgbm1 > /dev/null
+            for lib in libSDL2-2.0.so.0 libcairo.so.2 libpango-1.0.so.0; do
+              ldconfig -p | grep -q "$lib" && { echo "$lib is installed: the test proves nothing"; exit 1; }
+            done
+            APPIMAGE_EXTRACT_AND_RUN=1 CHRONOUI_SHOT=shots/appimage-catalog.png \
+              xvfb-run -a -s "-screen 0 1600x1000x24" timeout 60 ./dist/ChronoUI-Examples-*-x86_64.AppImage Catalog
+            test -s shots/appimage-catalog.png && echo "ok    the AppImage painted the Catalog"'
+
+      - name: Upload the packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: packages-linux
+          path: dist/
+          retention-days: 14
+
+      - name: Upload the AppImage screenshot
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: appimage-shot-${{ github.sha }}
+          path: shots/
+          retention-days: 14
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux, linux-package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: packages-*
+          merge-multiple: true
+          path: dist
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l dist
+          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          git tag -l --format='%(contents)' "$GITHUB_REF_NAME" > notes.md
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --verify-tag \
+              --title "ChronoUI ${GITHUB_REF_NAME#v}" --notes-file notes.md
+          fi

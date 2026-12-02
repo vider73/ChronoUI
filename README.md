@@ -10,9 +10,10 @@
 [![Direct2D](https://img.shields.io/badge/render-Direct2D%20%2B%20DirectWrite-8A2BE2)](#how-a-screen-is-built)
 [![Dependencies](https://img.shields.io/badge/dependencies-none%20on%20Windows-success)](#building)
 [![build](https://github.com/vider73/ChronoUI/actions/workflows/build.yml/badge.svg)](https://github.com/vider73/ChronoUI/actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/v/release/vider73/ChronoUI?label=download)](https://github.com/vider73/ChronoUI/releases/latest)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-**Tell your assistant what the app should do, hand it one example as a template, and get a native Windows program back: one `.cpp`, the Windows SDK, nothing to install and nothing to ship next to the exe. The same `.cpp` builds natively on Linux.**
+**Tell your assistant what the app should do, hand it one example as a template, and get a native program back: one `.cpp`, nothing to install and nothing to ship next to the exe. It builds against the Windows SDK alone, and the same `.cpp` builds natively on Linux.**
 About seventy widgets in the WinUI 3 vocabulary, light and dark, GPU-accelerated, cold start under a second. No vcpkg, no package manager, no runtime, no bundled browser, no XAML, no DLL.
 
 ![VirtualShowcase — the guided tour of the framework](docs/screenshots/virtual-showcase.png)
@@ -32,6 +33,19 @@ ChronoUI is the other option: **plain C++17 on Direct2D + DirectWrite**. A windo
 It was written with models, on purpose, and it is shaped so that a model can pick it up: see [Made for a model to drive](#made-for-a-model-to-drive) and [Credits](#credits).
 
 **Honest scope:** Windows first, Linux too. The framework speaks Win32 and Direct2D; on Linux the same headers build against a compatibility layer that implements the slice of Win32, Direct2D and DirectWrite they use on SDL2, Cairo and Pango ([docs/LINUX.md](docs/LINUX.md)). All fourteen examples run there, at 96 DPI for now. macOS is not supported.
+
+---
+
+## Try it without building
+
+Every release has the fourteen examples ready to run, and the SDK, for both systems: **[Releases → latest](https://github.com/vider73/ChronoUI/releases/latest)**.
+
+| | Windows 10+ (x64) | Linux (x86_64) |
+|---|---|---|
+| **The examples** | `ChronoUI-<v>-examples-windows-x64.zip`: unzip and run `VirtualShowcase.exe` (the tour) or `Catalog.exe` (every widget). Self-contained exes, no runtime to install. | `ChronoUI-Examples-<v>-x86_64.AppImage`: `chmod +x` it and run it, it carries its libraries. `./ChronoUI-Examples-….AppImage Catalog 5 dark` runs one example with its arguments, `--list` names them. Or the `.tar.gz`, if SDL2, Cairo and Pango are installed. |
+| **The SDK** | `ChronoUI-<v>-sdk-windows.zip` | `ChronoUI-<v>-sdk-linux.tar.gz` |
+
+The SDK is the headers and a CMake package; unpack it anywhere and point `CMAKE_PREFIX_PATH` at it ([Using ChronoUI from your own project](#using-chronoui-from-your-own-project)). If the AppImage complains about FUSE, run it with `--appimage-extract-and-run` first.
 
 ---
 
@@ -154,7 +168,21 @@ target_link_libraries(MyApp PRIVATE ChronoUI::Virtual)
 
 Or copy `include/` next to your sources. The Windows SDK libraries come in through `#pragma comment(lib)` in the headers.
 
+Or install it once as a CMake package and find it from anywhere (the headers, the Linux entry point and icon fonts, and `chronoui_add_app()`). The SDK on the [release page](https://github.com/vider73/ChronoUI/releases/latest) is this install, already made:
+
+```
+cmake -S path/to/ChronoUI -B build-install -DCHRONOUI_BUILD_EXAMPLES=OFF -DCHRONOUI_LEGACY=OFF
+cmake --install build-install --prefix <dir>
+```
+
+```cmake
+find_package(ChronoUI 2.1 CONFIG REQUIRED)  # CMAKE_PREFIX_PATH=<dir>
+chronoui_add_app(MyApp main.cpp)            # Windows: GUI exe + manifest; Linux: main() + fonts
+```
+
 ### Linux
+
+![Booking on Windows and on Linux](docs/screenshots/windows-linux.png)
 
 The same headers build natively on Linux. `include/platform/linux/` answers `<windows.h>`, `<d2d1.h>` and `<dwrite.h>` with the Win32 / Direct2D / DirectWrite subset ChronoUI uses, on **SDL2**, **Cairo** and **Pango**. Those are the only dependencies, and only there:
 
@@ -207,6 +235,7 @@ src/examples/       the fourteen examples (docs/EXAMPLES.md), one .cpp each
 tools/shoot.ps1     the screenshot driver behind every image in this README
 tools/api_md.py     regenerates docs/API.md from the headers
 tools/make_icon_font.py  builds assets/fonts/ChronoUIIcons.ttf (Linux icons)
+tools/package.py    packs a Release build into the release downloads (zip, AppImage, tar.gz, SDK)
 include/platform/linux/  the Linux port: Win32 / D2D / DWrite / WIC on SDL2, Cairo, Pango
 assets/fonts/       ChronoUI Icons + the full Fluent UI System Icons (MIT)
 docs/               API.md, EXAMPLES.md, WIDGETS.md and screenshots/

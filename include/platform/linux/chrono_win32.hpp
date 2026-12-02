@@ -364,6 +364,11 @@ struct MEMORYSTATUSEX {
 #define VK_OEM_5      0xDC
 #define VK_OEM_6      0xDD
 #define VK_OEM_7      0xDE
+#define VK_OEM_102    0xE2
+#define VK_SNAPSHOT   0x2C
+#define VK_NUMPAD1    0x61
+#define VK_NUMLOCK    0x90
+#define VK_SCROLL     0x91
 
 #define MF_STRING     0x0000
 #define MF_ENABLED    0x0000
@@ -610,7 +615,9 @@ namespace chrono_linux {
 		done = true;
 		SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
 		SDL_SetHint(SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR, "0");
-		SDL_SetHint(SDL_HINT_MOUSE_AUTO_CAPTURE, "0");      // capture is the app's call (SetCapture)
+		// Capture is the app's call (SetCapture). SDL_HINT_MOUSE_AUTO_CAPTURE by its name: the macro
+		// exists from SDL 2.0.22, and an older SDL (Ubuntu 22.04 has 2.0.20) ignores a hint it does not know.
+		SDL_SetHint("SDL_MOUSE_AUTO_CAPTURE", "0");
 		if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) != 0)
 			fprintf(stderr, "ChronoUI: SDL_Init failed: %s\n", SDL_GetError());
 		S().wakeEvent = SDL_RegisterEvents(1);
@@ -663,6 +670,42 @@ namespace chrono_linux {
 			default: return 0;
 		}
 	}
+	// A key event -> Windows virtual-key code. Letters, digits and the named keys go by what the key means (ToVK), as
+	// Windows does; the punctuation keys (VK_OEM_*) go by WHERE the key is, with the table of the Windows layout that
+	// matches the X one: the same VK a Windows PC with that layout would produce, which a remote-control program needs
+	// (the PC at the other end types it with its own layout). Spanish when the key right of L says ñ, else US.
+	inline UINT ToVKKey(const SDL_Keysym& ks) {
+		const bool es = SDL_GetKeyFromScancode(SDL_SCANCODE_SEMICOLON) == 0xF1;
+		switch (ks.scancode) {
+			case SDL_SCANCODE_GRAVE:        return es ? VK_OEM_5 : VK_OEM_3;
+			case SDL_SCANCODE_MINUS:        return es ? VK_OEM_4 : VK_OEM_MINUS;
+			case SDL_SCANCODE_EQUALS:       return es ? VK_OEM_6 : VK_OEM_PLUS;
+			case SDL_SCANCODE_LEFTBRACKET:  return es ? VK_OEM_1 : VK_OEM_4;
+			case SDL_SCANCODE_RIGHTBRACKET: return es ? VK_OEM_PLUS : VK_OEM_6;
+			case SDL_SCANCODE_BACKSLASH:
+			case SDL_SCANCODE_NONUSHASH:    return es ? VK_OEM_2 : VK_OEM_5;
+			case SDL_SCANCODE_SEMICOLON:    return es ? VK_OEM_3 : VK_OEM_1;
+			case SDL_SCANCODE_APOSTROPHE:   return VK_OEM_7;
+			case SDL_SCANCODE_COMMA:        return VK_OEM_COMMA;
+			case SDL_SCANCODE_PERIOD:       return VK_OEM_PERIOD;
+			case SDL_SCANCODE_SLASH:        return es ? VK_OEM_MINUS : VK_OEM_2;
+			case SDL_SCANCODE_NONUSBACKSLASH: return VK_OEM_102;
+			case SDL_SCANCODE_RALT:         return VK_MENU;   // AltGr too (ISO_Level3_Shift may come as SDLK_MODE)
+			case SDL_SCANCODE_NUMLOCKCLEAR: return VK_NUMLOCK;
+			case SDL_SCANCODE_SCROLLLOCK:   return VK_SCROLL;
+			case SDL_SCANCODE_PRINTSCREEN:  return VK_SNAPSHOT;
+			default: break;
+		}
+		if (ks.scancode >= SDL_SCANCODE_KP_1 && ks.scancode <= SDL_SCANCODE_KP_9) return (UINT)(VK_NUMPAD1 + (ks.scancode - SDL_SCANCODE_KP_1));
+		if (ks.scancode == SDL_SCANCODE_KP_0) return VK_NUMPAD0;
+		if (ks.scancode == SDL_SCANCODE_KP_PERIOD) return VK_DECIMAL;
+		if (ks.sym >= 0x80 && ks.sym < 0x40000000) {
+			// a letter of the layout that is not A-Z (ñ elsewhere, ç, é...): the VK of the US key in that place
+			if (ks.scancode >= SDL_SCANCODE_A && ks.scancode <= SDL_SCANCODE_Z) return (UINT)('A' + (ks.scancode - SDL_SCANCODE_A));
+		}
+		return ToVK(ks.sym);
+	}
+
 	inline SDL_Scancode FromVK(int vk) {
 		if (vk >= 'A' && vk <= 'Z') return (SDL_Scancode)(SDL_SCANCODE_A + (vk - 'A'));
 		if (vk >= '1' && vk <= '9') return (SDL_Scancode)(SDL_SCANCODE_1 + (vk - '1'));
@@ -678,6 +721,7 @@ namespace chrono_linux {
 			case VK_PRIOR: return SDL_SCANCODE_PAGEUP;   case VK_NEXT: return SDL_SCANCODE_PAGEDOWN;
 			case VK_LSHIFT: return SDL_SCANCODE_LSHIFT;  case VK_RSHIFT: return SDL_SCANCODE_RSHIFT;
 			case VK_LCONTROL: return SDL_SCANCODE_LCTRL; case VK_RCONTROL: return SDL_SCANCODE_RCTRL;
+			case VK_LMENU: return SDL_SCANCODE_LALT;     case VK_RMENU: return SDL_SCANCODE_RALT;
 			default: return SDL_SCANCODE_UNKNOWN;
 		}
 	}
@@ -940,6 +984,7 @@ inline SHORT GetKeyState(int vk) {
 		case VK_CONTROL: return down(m & KMOD_CTRL);
 		case VK_MENU:    return down(m & KMOD_ALT);
 		case VK_CAPITAL: return (SHORT)((m & KMOD_CAPS) ? 1 : 0);
+		case VK_NUMLOCK: return (SHORT)((m & KMOD_NUM) ? 1 : 0);
 		case VK_LBUTTON: return down(SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK);
 		case VK_RBUTTON: return down(SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_RMASK);
 		case VK_MBUTTON: return down(SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_MMASK);
@@ -1241,7 +1286,7 @@ namespace chrono_linux {
 		case SDL_KEYUP: {
 			HWND h = FromSDL(e.key.windowID);
 			if (!h) break;
-			UINT vk = ToVK(e.key.keysym.sym);
+			UINT vk = ToVKKey(e.key.keysym);
 			if (!vk) break;
 			bool alt = (e.key.keysym.mod & KMOD_ALT) != 0;
 			if (e.type == SDL_KEYUP) { Post(h, alt ? WM_SYSKEYUP : WM_KEYUP, vk, 0); break; }
