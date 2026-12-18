@@ -35,6 +35,8 @@ if(MSVC)
     # /MP is mutually exclusive with /ZI (Edit-and-Continue); we build from the command line
     # and keep plain /Zi.
     add_compile_options(/W4 /permissive- /utf-8 /bigobj /MP /D_CRT_SECURE_NO_WARNINGS)
+endif()
+if(WIN32)
     add_compile_definitions(UNICODE _UNICODE)
 endif()
 
@@ -68,6 +70,19 @@ if(NOT WIN32)
     # The headers' `#pragma comment(lib)` is MSVC's linker hint (pkg-config does
     # that job here), and one-line `if (x) a; b;` is the house style.
     target_compile_options(chronoui_virtual INTERFACE -Wno-unknown-pragmas -Wno-misleading-indentation)
+endif()
+
+# --- GCC on Windows (MinGW-w64) ----------------------------------------------
+# The real Windows headers again, MinGW-w64's instead of the SDK's. What MSVC
+# takes for granted (the Windows 10 API level, the libraries behind `#pragma
+# comment(lib)`, the manifest, wWinMain) is in cmake/ChronoUIMinGW.cmake.
+# legacy/, JLToys and ClaudeMM stay Visual Studio only.
+if(MINGW)
+    include(cmake/ChronoUIMinGW.cmake)
+    chronoui_mingw_headers(chronoui_virtual BUILD_ONLY)
+endif()
+
+if(NOT MSVC)
     # Same layout as the Visual Studio build: <build>/<Config>/<exe> next to <Config>/assets.
     if(NOT CMAKE_BUILD_TYPE)
         set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
@@ -133,10 +148,13 @@ if(CHRONOUI_INSTALL)
         COMPATIBILITY SameMajorVersion ARCH_INDEPENDENT)     # headers: any architecture
     install(FILES ${CMAKE_CURRENT_BINARY_DIR}/ChronoUIConfig.cmake ${CMAKE_CURRENT_BINARY_DIR}/ChronoUIConfigVersion.cmake
         DESTINATION ${CHRONOUI_INSTALL_CMAKEDIR})
+    # Whoever installs: one package serves the MSVC and the GCC projects of a Windows PC.
+    install(FILES cmake/ChronoUIMinGW.cmake cmake/chronoui_app.rc cmake/chronoui_app.manifest
+            DESTINATION ${CHRONOUI_INSTALL_CMAKEDIR})
 endif()
 
 # The DLL model lives in legacy/ and only in this checkout (see legacy/README.md).
-if(WIN32 AND CHRONOUI_LEGACY AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/legacy/CMakeLists.txt")
+if(MSVC AND CHRONOUI_LEGACY AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/legacy/CMakeLists.txt")
     add_subdirectory(legacy)
 endif()
 
@@ -165,6 +183,8 @@ foreach(_ex ${CHRONOUI_VIRTUAL_EXAMPLES})
         # Static CRT: the exe runs on a machine without the Visual C++ redistributable
         # (the release zip is the exes and nothing else).
         set_property(TARGET ${_ex} PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    elseif(MINGW)
+        chronoui_mingw_app(${_ex})
     endif()
 endforeach()
 foreach(_ex VirtualHello Catalog Booking)     # the ones that load a file from assets/
@@ -180,11 +200,12 @@ endif()
 # JLToys (a tray of desktop toys) and ClaudeMM (a Claude Code session
 # organiser) live here as proof the framework carries real UI. Their sources
 # stay out of the public tree (tools/sync_public.py), so each is built only
-# when its folder is present. ClaudeMM also needs nlohmann/json.
-if(WIN32 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/JLToys/CMakeLists.txt")
+# when its folder is present, and by Visual Studio only (JLToys is C++/WinRT;
+# neither has been tried with GCC). ClaudeMM also needs nlohmann/json.
+if(MSVC AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/JLToys/CMakeLists.txt")
     add_subdirectory(JLToys)
 endif()
-if(WIN32 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ClaudeMM/CMakeLists.txt")
+if(MSVC AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ClaudeMM/CMakeLists.txt")
     find_package(nlohmann_json QUIET)
     if(nlohmann_json_FOUND)
         add_subdirectory(ClaudeMM)

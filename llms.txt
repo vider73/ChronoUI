@@ -13,6 +13,7 @@ Start with docs/API.md: it is the whole API in one file, generated from the head
 - [Linux](docs/LINUX.md): how the port works, what stands in for Win32 / Direct2D / DirectWrite, its limits
 - [CLAUDE.md](CLAUDE.md): the conventions and the traps, written for a model
 - [Contributing](CONTRIBUTING.md): how to add an example or a widget
+- [Claude Code plug-in](plugin/chronoui/README.md): `/plugin marketplace add vider73/ChronoUI`; a skill that starts, builds, tests and screenshots ChronoUI apps on Windows and Linux
 
 ## Source
 

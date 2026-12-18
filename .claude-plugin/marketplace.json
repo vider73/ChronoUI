@@ -1,0 +1,12 @@
+{
+  "name": "chronoui",
+  "owner": { "name": "ChronoScan", "url": "https://www.chronoscan.org" },
+  "metadata": { "description": "ChronoUI for Claude Code: native C++ desktop apps on Windows and Linux" },
+  "plugins": [
+    {
+      "name": "chronoui",
+      "source": "./plugin/chronoui",
+      "description": "Native desktop apps in C++ with ChronoUI on Windows and Linux: template, the whole API, build, test and screenshot loop. /chronoui:new starts one."
+    }
+  ]
+}

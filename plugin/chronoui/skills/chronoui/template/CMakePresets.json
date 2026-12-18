@@ -1,0 +1,82 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "binaryDir": "${sourceDir}/build/${presetName}"
+    },
+    {
+      "name": "windows",
+      "displayName": "Windows (MSVC, Visual Studio 2022)",
+      "inherits": "base",
+      "generator": "Visual Studio 17 2022",
+      "architecture": { "value": "x64", "strategy": "set" },
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
+    },
+    {
+      "name": "windows-gcc",
+      "displayName": "Windows GCC Release (MinGW-w64, Ninja)",
+      "inherits": "base",
+      "generator": "Ninja",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "CMAKE_CXX_COMPILER": "g++" },
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
+    },
+    {
+      "name": "linux-base",
+      "hidden": true,
+      "inherits": "base",
+      "generator": "Ninja",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" }
+    },
+    { "name": "linux-release", "displayName": "Linux gcc Release", "inherits": "linux-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "CMAKE_CXX_COMPILER": "g++" } },
+    { "name": "linux-debug", "displayName": "Linux gcc Debug", "inherits": "linux-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "CMAKE_CXX_COMPILER": "g++" } },
+    { "name": "linux-clang", "displayName": "Linux clang Release", "inherits": "linux-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "CMAKE_CXX_COMPILER": "clang++" } }
+  ],
+  "buildPresets": [
+    { "name": "windows-release", "configurePreset": "windows", "configuration": "Release" },
+    { "name": "windows-debug", "configurePreset": "windows", "configuration": "Debug" },
+    { "name": "windows-gcc", "configurePreset": "windows-gcc" },
+    { "name": "linux-release", "configurePreset": "linux-release" },
+    { "name": "linux-debug", "configurePreset": "linux-debug" },
+    { "name": "linux-clang", "configurePreset": "linux-clang" }
+  ],
+  "testPresets": [
+    { "name": "windows-release", "configurePreset": "windows", "configuration": "Release", "output": { "outputOnFailure": true } },
+    { "name": "windows-debug", "configurePreset": "windows", "configuration": "Debug", "output": { "outputOnFailure": true } },
+    { "name": "windows-gcc", "configurePreset": "windows-gcc", "output": { "outputOnFailure": true } },
+    { "name": "linux-release", "configurePreset": "linux-release", "output": { "outputOnFailure": true } },
+    { "name": "linux-debug", "configurePreset": "linux-debug", "output": { "outputOnFailure": true } },
+    { "name": "linux-clang", "configurePreset": "linux-clang", "output": { "outputOnFailure": true } }
+  ],
+  "workflowPresets": [
+    { "name": "windows-release", "steps": [
+      { "type": "configure", "name": "windows" },
+      { "type": "build", "name": "windows-release" },
+      { "type": "test", "name": "windows-release" } ] },
+    { "name": "windows-debug", "steps": [
+      { "type": "configure", "name": "windows" },
+      { "type": "build", "name": "windows-debug" },
+      { "type": "test", "name": "windows-debug" } ] },
+    { "name": "windows-gcc", "steps": [
+      { "type": "configure", "name": "windows-gcc" },
+      { "type": "build", "name": "windows-gcc" },
+      { "type": "test", "name": "windows-gcc" } ] },
+    { "name": "linux-release", "steps": [
+      { "type": "configure", "name": "linux-release" },
+      { "type": "build", "name": "linux-release" },
+      { "type": "test", "name": "linux-release" } ] },
+    { "name": "linux-debug", "steps": [
+      { "type": "configure", "name": "linux-debug" },
+      { "type": "build", "name": "linux-debug" },
+      { "type": "test", "name": "linux-debug" } ] },
+    { "name": "linux-clang", "steps": [
+      { "type": "configure", "name": "linux-clang" },
+      { "type": "build", "name": "linux-clang" },
+      { "type": "test", "name": "linux-clang" } ] }
+  ]
+}

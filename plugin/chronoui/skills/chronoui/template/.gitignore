@@ -1,0 +1,6 @@
+build/
+build-*/
+.vs/
+.vscode/
+*.user
+out/

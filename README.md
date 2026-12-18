@@ -207,6 +207,15 @@ Icons come from Microsoft's MIT-licensed **Fluent UI System Icons**. The complet
 
 **Let it see.** `tools/shoot.ps1 -Exe build\Release\MyApp.exe -Out shot.png` launches the exe, waits for the window and saves it as a PNG; the Catalog takes a page number and `dark` on the command line so every page can be shot without a click. A model that can read the picture fixes its own layout.
 
+**Or let Claude Code do all of it.** This repository is also a [Claude Code](https://claude.com/claude-code) plug-in marketplace:
+
+```
+/plugin marketplace add vider73/ChronoUI
+/plugin install chronoui@chronoui
+```
+
+Then describe an app, or start one with `/chronoui:new Notes`. The plug-in installs ChronoUI once per machine, starts the project from a template (Windows and Linux presets, logic and tests apart from the window), builds it with Visual Studio or GCC, and looks at a screenshot of the window to fix the layout. Details in [plugin/chronoui/README.md](plugin/chronoui/README.md).
+
 ---
 
 ## Contributing

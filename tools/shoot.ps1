@@ -15,7 +15,10 @@
     window rectangles are physical pixels, and the capture is cropped in the
     window's own (unscaled) pixels, so a DPI-unaware app comes out crisp.
 
-    Synthetic input is guarded: every click, drag and key press first checks
+    Typed text and keys are posted to the launched window itself (WM_CHAR /
+    WM_KEYDOWN), so they can never reach another program and need neither the
+    foreground nor the keyboard. Clicks, drags and Shift/Ctrl/Alt key combos
+    must use the real mouse and keyboard, so they are guarded: each first checks
     that the window under the cursor and the foreground window are the one we
     launched, and the step is refused (the script throws) when they are not -
     a browser in front of the example must never receive our clicks.
@@ -33,8 +36,9 @@
     (e.g. @{ APPDATA = 'C:\Temp\demo\appdata' }).
 .PARAMETER Steps
     Array of hashtables replayed in order once the window is up and focused:
-      @{ type = 'text' }            SendKeys text (SendKeys escaping applies)
-      @{ keys = '{ENTER}' }         SendKeys key expression
+      @{ type = 'text' }            text, posted to the window (SendKeys escaping applies)
+      @{ keys = '{ENTER}' }         SendKeys key expression; {NAME}/{NAME n}, ~ and plain
+                                    characters are posted, + ^ % combos use the keyboard
       @{ wait = 5 }                 sleep seconds
       @{ click = @(x, y) }          left click at client-relative coordinates
       @{ drag = @(x0,y0,x1,y1) }    press, glide, release (add hold = $true to keep
@@ -140,6 +144,22 @@ function Pick-Largest($wins) {
     return $best
 }
 function Resolve-Full([string]$p) { [System.IO.Path]::GetFullPath((Join-Path (Get-Location) $p)) }
+# Gives the app we launched up to $Seconds to quit on its own, kills it if it has not, then waits
+# (at most 5 s) until the process is gone, so its .exe is unlocked for the next build.
+# Not Process.WaitForExit(ms): it was seen returning 15-25 s late, long after the app had quit
+# (the process object itself was signalled within a second), and Kill on a process that has
+# already quit throws "Access is denied" on Windows PowerShell 5.1.
+Add-Type -Namespace Shoot -Name Kernel -MemberDefinition @'
+[DllImport("kernel32.dll")] public static extern uint WaitForSingleObject(IntPtr h, uint ms);
+[DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint msg, IntPtr w, IntPtr l);
+[DllImport("user32.dll")] public static extern uint MapVirtualKeyW(uint code, uint type);
+'@
+function Stop-Launched($p, [double]$Seconds = 5) {
+    $deadline = (Get-Date).AddSeconds($Seconds)
+    while (-not $p.HasExited -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 100 }
+    if (-not $p.HasExited) { try { $p.Kill() } catch { if (-not $p.HasExited) { throw } } }
+    [void][Shoot.Kernel]::WaitForSingleObject($p.Handle, 5000)
+}
 $outPath = if ([System.IO.Path]::IsPathRooted($Out)) { $Out } else { Resolve-Full $Out }
 New-Item -ItemType Directory -Force (Split-Path $outPath) | Out-Null
 $proc = $null; $hwnd = [IntPtr]::Zero; $wasHidden = $false
@@ -181,7 +201,7 @@ while ((Get-Date) -lt $deadline) {
     $wins = [Shoot.Native]::TopLevelWindowsOf([uint32]$proc.Id)
     if ($wins.Count -gt 0) { $hwnd = Pick-Largest $wins; break }
 }
-if ($hwnd -eq [IntPtr]::Zero) { $proc.Kill(); throw "no window appeared within 30 s" }
+if ($hwnd -eq [IntPtr]::Zero) { try { Stop-Launched $proc 0 } catch { }; throw "no window appeared within 30 s" }
 }
 
 # Park + size. SWP_NOZORDER=4, SWP_SHOWWINDOW=0x40; keep size when 0.
@@ -316,6 +336,55 @@ function Assert-Foreground([IntPtr]$h) {
     }
     throw ("keys refused: foreground is {0}, not our window." -f [Shoot.Native]::Describe([Shoot.Native]::GetForegroundWindow()))
 }
+# Typed text and keys go straight to OUR window as messages (WM_CHAR, WM_KEYDOWN/UP), not through
+# the system's input queue, which delivers to whatever window is in front at that instant: with
+# the user working meanwhile, "text + {ENTER}" could land in their chat and send it. Posted, a key
+# can only reach the app we launched, and needs neither the foreground nor the keyboard.
+# The SendKeys syntax is kept: literal characters, {NAME} / {NAME n}, {+}-style escapes, ~ = Enter.
+# Shift / Ctrl / Alt combos (+ ^ % prefixes) cannot be posted (the app reads the real modifier
+# state), so an expression with them goes through SendKeys, only while our window is in front.
+$script:VKeys = @{ ENTER = 0x0D; TAB = 0x09; ESC = 0x1B; ESCAPE = 0x1B; BACKSPACE = 0x08; BS = 0x08; BKSP = 0x08
+    DELETE = 0x2E; DEL = 0x2E; INSERT = 0x2D; INS = 0x2D; HOME = 0x24; END = 0x23; PGUP = 0x21; PGDN = 0x22
+    UP = 0x26; DOWN = 0x28; LEFT = 0x25; RIGHT = 0x27 }
+1..12 | ForEach-Object { $script:VKeys["F$_"] = 0x6F + $_ }
+function Get-KeyPlan([string]$expr) {
+    $plan = New-Object System.Collections.ArrayList
+    foreach ($m in [regex]::Matches($expr, '\{(\{|\}|[^{}]+)\}|(.)', 'Singleline')) {
+        if ($m.Groups[2].Success) {
+            $c = $m.Groups[2].Value
+            if ($c -eq '~') { [void]$plan.Add(@('key', 0x0D)); continue }
+            if ('+^%()'.Contains($c)) { return $null }
+            [void]$plan.Add(@('char', $c)); continue
+        }
+        $parts = $m.Groups[1].Value -split ' ', 2
+        $n = 1; if ($parts.Count -eq 2) { if ($parts[1] -notmatch '^\d+$') { return $null }; $n = [int]$parts[1] }
+        $name = $parts[0]
+        for ($i = 0; $i -lt $n; $i++) {
+            if ($name.Length -eq 1) { [void]$plan.Add(@('char', $name)) }
+            elseif ($script:VKeys.ContainsKey($name.ToUpperInvariant())) { [void]$plan.Add(@('key', $script:VKeys[$name.ToUpperInvariant()])) }
+            else { return $null }
+        }
+    }
+    return , $plan
+}
+function Send-KeysTo([IntPtr]$h, [string]$expr) {
+    $plan = Get-KeyPlan $expr
+    if ($null -eq $plan) {   # modifiers: the real keyboard, guarded
+        Assert-Foreground $h
+        [System.Windows.Forms.SendKeys]::SendWait($expr)
+        return
+    }
+    foreach ($p in $plan) {
+        if ($p[0] -eq 'char') {
+            foreach ($u in $p[1].ToCharArray()) { [void][Shoot.Kernel]::PostMessageW($h, 0x0102, [IntPtr][int]$u, [IntPtr]1) }   # WM_CHAR
+        } else {
+            $scan = [int64][Shoot.Kernel]::MapVirtualKeyW([uint32]$p[1], 0)
+            [void][Shoot.Kernel]::PostMessageW($h, 0x0100, [IntPtr]$p[1], [IntPtr]($scan * 65536 + 1))                 # WM_KEYDOWN (the app's loop adds the WM_CHAR)
+            [void][Shoot.Kernel]::PostMessageW($h, 0x0101, [IntPtr]$p[1], [IntPtr]($scan * 65536 + 1 + 3221225472))     # WM_KEYUP
+        }
+    }
+    Start-Sleep -Milliseconds (150 + 5 * $plan.Count)   # posted messages are handled asynchronously
+}
 function Click-At([IntPtr]$h, [int]$cx, [int]$cy) {
     $p = New-Object Shoot.Native+POINT; $p.X = $cx; $p.Y = $cy
     [void][Shoot.Native]::ClientToScreen($h, [ref]$p)
@@ -331,8 +400,8 @@ $outDir = Split-Path $outPath
 # instance keeps its .exe locked and the next build fails at link).
 try {
 foreach ($s in $Steps) {
-    if ($s.ContainsKey('type'))  { Assert-Foreground $hwnd; [System.Windows.Forms.SendKeys]::SendWait([string]$s.type); continue }
-    if ($s.ContainsKey('keys'))  { Assert-Foreground $hwnd; [System.Windows.Forms.SendKeys]::SendWait([string]$s.keys); Rec-Tick $hwnd; continue }
+    if ($s.ContainsKey('type'))  { Send-KeysTo $hwnd ([string]$s.type); Rec-Tick $hwnd; continue }
+    if ($s.ContainsKey('keys'))  { Send-KeysTo $hwnd ([string]$s.keys); Rec-Tick $hwnd; continue }
     if ($s.ContainsKey('wait'))  { Rec-Wait $hwnd ([double]$s.wait); continue }
     if ($s.ContainsKey('record')) {
         $dir = Join-Path $env:TEMP ('shoot_rec_' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
@@ -360,7 +429,7 @@ foreach ($s in $Steps) {
     if ($s.ContainsKey('close')) { [void][Shoot.Native]::PostMessage($hwnd, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep -Seconds 1; continue }
 }
 } catch {
-    if ($proc -and -not $Keep -and -not $proc.HasExited) { $proc.Kill() }
+    if ($proc -and -not $Keep -and -not $proc.HasExited) { try { Stop-Launched $proc 0 } catch { } }   # the first error is the one to report
     if ($script:rec) { Remove-Item -Recurse -Force $script:rec.dir -ErrorAction SilentlyContinue }
     throw
 }
@@ -377,5 +446,5 @@ if ($Title) {
     if ($wasHidden -and -not $Keep) { [void][Shoot.Native]::ShowWindow($hwnd, 0) }   # SW_HIDE, leave the app as found
 } elseif (-not $Keep -and -not $proc.HasExited) {
     [void][Shoot.Native]::PostMessage($hwnd, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)   # WM_CLOSE
-    if (-not $proc.WaitForExit(5000)) { $proc.Kill() }
+    Stop-Launched $proc 5
 }

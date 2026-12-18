@@ -1,0 +1,10 @@
+{
+  "name": "chronoui",
+  "version": "1.0.0",
+  "description": "Native desktop apps in C++ with ChronoUI, on Windows (Visual Studio or GCC) and Linux: Claude starts the app from a template, writes it against the whole API, builds and tests it, and looks at a screenshot of its window to fix the layout. /chronoui:new starts one.",
+  "author": { "name": "ChronoScan", "url": "https://www.chronoscan.org" },
+  "homepage": "https://github.com/vider73/ChronoUI",
+  "repository": "https://github.com/vider73/ChronoUI",
+  "license": "MIT",
+  "keywords": ["c++", "gui", "desktop", "native", "windows", "linux", "direct2d", "widgets"]
+}

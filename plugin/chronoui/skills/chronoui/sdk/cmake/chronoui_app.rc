@@ -1,0 +1,5 @@
+// The application manifest as a resource, for the toolchains whose linker has no
+// /MANIFESTDEPENDENCY (GCC or clang with MinGW-w64). cmake/ChronoUIMinGW.cmake
+// compiles it; read there why GCC gets it as "default-manifest.o".
+// 1 = CREATEPROCESS_MANIFEST_RESOURCE_ID, 24 = RT_MANIFEST.
+1 24 "chronoui_app.manifest"

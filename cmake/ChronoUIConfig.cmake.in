@@ -5,8 +5,8 @@
 #   chronoui_add_app(MyApp main.cpp)       # a window app, wWinMain on both systems
 #   target_link_libraries(x PRIVATE ChronoUI::Virtual)   # just the headers
 #
-# Windows needs nothing beyond the SDK. Linux: SDL2, Cairo, Pango, fontconfig
-# (pkg-config) and stb (libstb-dev).
+# Windows needs nothing beyond the SDK (Visual Studio) or MinGW-w64 (GCC, clang).
+# Linux: SDL2, Cairo, Pango, fontconfig (pkg-config) and stb (libstb-dev).
 
 @PACKAGE_INIT@
 
@@ -19,9 +19,17 @@ endif()
 include("${CMAKE_CURRENT_LIST_DIR}/ChronoUITargets.cmake")
 set_and_check(CHRONOUI_SHARE_DIR "@PACKAGE_CHRONOUI_INSTALL_SHAREDIR@")
 
+# GCC on Windows (MinGW-w64). Decided here, by the consumer's compiler, because
+# one installed package serves the MSVC and the GCC projects of a Windows PC.
+if(MINGW)
+    include("${CMAKE_CURRENT_LIST_DIR}/ChronoUIMinGW.cmake")
+    chronoui_mingw_headers(ChronoUI::Virtual)
+endif()
+
 # chronoui_add_app(<target> <sources>...)
 #   The executable gets ChronoUI::Virtual, UNICODE, and per system:
-#   Windows: a GUI subsystem exe with the Common-Controls v6 manifest, /utf-8.
+#   Windows: a GUI subsystem exe with the Common-Controls v6 manifest, /utf-8
+#            (GCC: the manifest as a resource, -municode, -static).
 #   Linux:   linux_main.cpp (main() -> wWinMain()) and assets/fonts next to the exe.
 function(chronoui_add_app target)
     add_executable(${target} WIN32 ${ARGN})
@@ -32,6 +40,8 @@ function(chronoui_add_app target)
             target_compile_options(${target} PRIVATE /utf-8 /bigobj)
             set_property(TARGET ${target} APPEND_STRING PROPERTY LINK_FLAGS
                 " /MANIFESTDEPENDENCY:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
+        elseif(MINGW)
+            chronoui_mingw_app(${target})
         endif()
     else()
         target_sources(${target} PRIVATE "${CHRONOUI_SHARE_DIR}/linux_main.cpp")
